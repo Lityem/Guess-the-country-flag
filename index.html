@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>World Flag Guessr — Full‑Run Quiz</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#111936; --edge:rgba(255,255,255,.08);
+      --text:#e6e8ef; --muted:#aab1d6; --brand:#7c3aed; --accent:#06b6d4; --ok:#10b981; --bad:#ef4444;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:
+      radial-gradient(1000px 600px at 10% -10%, #1b2655 0%, transparent 60%),
+      radial-gradient(800px 500px at 110% 0%, #07223b 0%, transparent 55%), var(--bg);
+      color:var(--text);}
+    .wrap{max-width:1000px;margin:0 auto;padding:20px}
+    header{text-align:center;margin:12px 0 8px}
+    h1{font-weight:800;letter-spacing:-.02em;font-size:clamp(26px,5vw,42px);margin:8px 0}
+    .subtitle{color:var(--muted);font-size:14px}
+
+    .card{background:linear-gradient(180deg, #0f1833, #0e1530);border:1px solid var(--edge);border-radius:18px;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+    .controls{display:grid;gap:12px;grid-template-columns:1fr}
+    @media (min-width:720px){.controls{grid-template-columns: repeat(4,1fr)}}
+    select,button,input[type="text"]{width:100%;padding:12px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.04);color:var(--text);font-weight:600}
+    button{cursor:pointer}
+    .primary{background:linear-gradient(90deg,var(--brand),var(--accent));color:white;border:0}
+    .ghost{background:transparent}
+    .pill{display:inline-block;border:1px solid var(--edge);border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)}
+
+    .game{margin-top:16px}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .progress{flex:1;height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+    .progress>div{height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--accent));transition:width .3s ease}
+
+    .flagbox{display:grid;place-items:center;margin:18px 0}
+    .flagbox img{width:min(640px,95%);max-height:45vh;object-fit:contain;border-radius:12px;border:1px solid var(--edge);background:#0c132b}
+
+    .choices{display:grid;gap:12px}
+    @media (min-width:720px){.choices{grid-template-columns:1fr 1fr}}
+    .choice{padding:12px 14px;border-radius:12px;border:1px solid var(--edge);background:rgba(255,255,255,.035);text-align:left;font-weight:600}
+    .choice.correct{outline:2px solid var(--ok)}
+    .choice.wrong{outline:2px solid var(--bad)}
+
+    .meta{color:var(--muted);font-size:13px;margin-top:6px}
+
+    .bottom{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+
+    .score{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:12px}
+    .box{background:rgba(255,255,255,.04);border:1px solid var(--edge);border-radius:12px;padding:10px}
+
+    .end{display:none}
+    .end.active{display:block}
+    .misses{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+    .miss{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.04);border:1px solid var(--edge);border-radius:12px;padding:8px}
+    .miss img{width:48px;height:32px;object-fit:contain;border-radius:6px;border:1px solid var(--edge)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="pill">No sign‑ups · runs in your browser</span>
+      <h1>World Flag Guessr</h1>
+      <div class="subtitle">Guess the country from its flag. Go <b>full‑run</b> to cover the whole planet. (Data via REST Countries)</div>
+    </header>
+
+    <div class="card">
+      <div class="controls">
+        <div>
+          <label class="pill">Dataset</label>
+          <select id="dataset">
+            <option value="un">UN Members (≈193)</option>
+            <option value="all" selected>All countries & territories (≈250)</option>
+          </select>
+        </div>
+        <div>
+          <label class="pill">Mode</label>
+          <select id="mode">
+            <option value="mc" selected>Multiple Choice (4 options)</option>
+            <option value="type">Type the Name</option>
+          </select>
+        </div>
+        <div>
+          <label class="pill">Run</label>
+          <select id="run">
+            <option value="full" selected>Full‑run (cover everything once)</option>
+            <option value="20">Quick 20</option>
+            <option value="50">Fifty Flags</option>
+            <option value="endless">Endless shuffle</option>
+          </select>
+        </div>
+        <div style="display:grid;gap:12px;grid-template-columns:1fr 1fr">
+          <button id="start" class="primary">Start</button>
+          <button id="reset" class="ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="game" id="game" style="display:none">
+        <div class="topbar">
+          <div class="pill" id="counter">0 / 0</div>
+          <div class="progress"><div id="bar"></div></div>
+          <div class="pill" id="accuracy">—</div>
+        </div>
+
+        <div class="flagbox"><img id="flag" alt="Country flag" loading="eager"></div>
+
+        <div id="mc" style="display:none">
+          <div class="choices" id="choices"></div>
+        </div>
+
+        <div id="type" style="display:none">
+          <input id="typeInput" type="text" placeholder="Type the country" autocomplete="off" spellcheck="false" />
+          <div class="bottom">
+            <button id="submitType" class="primary">Submit</button>
+            <button id="reveal" class="ghost">I give up</button>
+          </div>
+        </div>
+
+        <div class="meta" id="hint"></div>
+
+        <div class="bottom">
+          <button id="skip" class="ghost">Skip</button>
+          <button id="hintBtn" class="ghost">Hint</button>
+          <button id="next" class="primary" disabled>Next</button>
+        </div>
+
+        <div class="score">
+          <div class="box">Correct: <b id="good">0</b></div>
+          <div class="box">Wrong: <b id="bad">0</b></div>
+          <div class="box">Streak: <b id="streak">0</b></div>
+          <div class="box">Time: <b id="time">0s</b></div>
+        </div>
+      </div>
+
+      <div id="end" class="end">
+        <h2 style="margin:8px 0 0">Run complete 🎉</h2>
+        <p class="subtitle" id="summary">Nice work.</p>
+        <div class="misses" id="misses"></div>
+        <div class="bottom" style="margin-top:12px">
+          <button id="again" class="primary">Play again</button>
+          <button id="download" class="ghost">Download results (CSV)</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="subtitle" style="margin-top:10px">Note: Country recognition is messy IRL. Dataset options let you choose either UN members only or a broader ISO set (incl. territories). Flags courtesy of each sovereign/territory; images via REST Countries.</p>
+  </div>
+
+  <script>
+    // Utility helpers
+    const $ = (q,el=document)=>el.querySelector(q);
+    const $$ = (q,el=document)=>Array.from(el.querySelectorAll(q));
+    const sleep = ms=>new Promise(r=>setTimeout(r,ms));
+    const shuffle = arr=>{for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}return arr};
+    const normalize = s => s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+
+    // DOM refs
+    const datasetSel = $('#dataset');
+    const modeSel = $('#mode');
+    const runSel = $('#run');
+    const startBtn = $('#start');
+    const resetBtn = $('#reset');
+
+    const game = $('#game');
+    const flagImg = $('#flag');
+    const choicesBox = $('#choices');
+    const mcWrap = $('#mc');
+    const typeWrap = $('#type');
+    const typeInput = $('#typeInput');
+    const submitType = $('#submitType');
+    const revealBtn = $('#reveal');
+
+    const bar = $('#bar');
+    const counter = $('#counter');
+    const accuracy = $('#accuracy');
+    const hint = $('#hint');
+
+    const skipBtn = $('#skip');
+    const hintBtn = $('#hintBtn');
+    const nextBtn = $('#next');
+
+    const goodEl = $('#good');
+    const badEl = $('#bad');
+    const streakEl = $('#streak');
+    const timeEl = $('#time');
+
+    const endWrap = $('#end');
+    const summary = $('#summary');
+    const missesWrap = $('#misses');
+    const againBtn = $('#again');
+    const downloadBtn = $('#download');
+
+    // State
+    let pool = [];            // current dataset
+    let order = [];           // order of country indices
+    let idx = 0;              // current index in order
+    let correct = 0, wrong = 0, streak = 0; 
+    let answered = false;     // has user answered current flag
+    let startedAt = 0;        // timestamp
+    let timerInt = null;
+    let runLength = 0;        // number of rounds in this run
+    const mistakes = [];      // store misses for review
+
+    async function fetchCountries(){
+      // cache in localStorage for speed
+      const key = 'flagquiz:v1:countries';
+      const cached = localStorage.getItem(key);
+      if(cached){ try { return JSON.parse(cached); } catch(e){} }
+      const url = 'https://restcountries.com/v3.1/all?fields=name,flags,cca2,cca3,region,unMember,independent,altSpellings';
+      const res = await fetch(url);
+      const data = await res.json();
+      // shape
+      const shaped = data.map(c=>({
+        code: (c.cca2||c.cca3||'').toLowerCase(),
+        name: c.name?.common || c.name?.official,
+        official: c.name?.official || c.name?.common,
+        region: c.region || '—',
+        un: !!c.unMember,
+        independent: c.independent !== false, // treat undefined as likely independent
+        alt: (c.altSpellings||[]).map(s=>s)
+      })).filter(c=>c.name && c.code && c.code !== 'aq'); // drop Antarctica by default
+      // patch Kosovo if missing code from API by using flags svg URL
+      // (REST Countries includes XK as Kosovo with no cca2 in some versions; keep as is if present)
+      localStorage.setItem(key, JSON.stringify(shaped));
+      return shaped;
+    }
+
+    function buildPool(all){
+      const mode = datasetSel.value; // 'un' or 'all'
+      let arr = all.slice();
+      if(mode==='un') arr = arr.filter(c=>c.un && c.independent);
+      // ensure each has a flag URL
+      arr = arr.map(c=>({
+        ...c,
+        flag: `https://flagcdn.com/w640/${(c.code==='xk'?'xk':c.code)}.png`,
+        answers: [c.name, c.official, ...c.alt]
+      }));
+      return arr;
+    }
+
+    function planRun(){
+      const run = runSel.value;
+      if(run==='full') return pool.length;
+      if(run==='endless') return Infinity;
+      return parseInt(run,10);
+    }
+
+    function updateHUD(){
+      const total = isFinite(runLength) ? runLength : idx+1; // for endless, show rolling
+      counter.textContent = `${Math.min(idx+1, total)} / ${isFinite(runLength)? runLength : '∞'}`;
+      const pct = isFinite(runLength) ? ((idx) / runLength) * 100 : 100 * (correct+wrong ? (idx)/(idx+1) : 0);
+      bar.style.width = Math.min(100, pct) + '%';
+      const acc = (correct+wrong) ? Math.round(100*correct/(correct+wrong)) : 100;
+      accuracy.textContent = `Accuracy ${acc}%`;
+      goodEl.textContent = String(correct);
+      badEl.textContent = String(wrong);
+      streakEl.textContent = String(streak);
+    }
+
+    function nextQuestion(){
+      answered = false;
+      nextBtn.disabled = true;
+      hint.textContent = '';
+
+      if(idx >= order.length){
+        if(runSel.value==='endless'){
+          // repopulate endless pool
+          order = shuffle([...Array(pool.length).keys()]);
+          idx = 0;
+        } else {
+          return endGame();
+        }
+      }
+
+      const item = pool[order[idx]];
+      flagImg.src = item.flag;
+      flagImg.alt = `Flag of ${item.name}`;
+
+      if(modeSel.value==='mc'){
+        mcWrap.style.display = '';
+        typeWrap.style.display = 'none';
+        renderChoices(item);
+      }else{
+        mcWrap.style.display = 'none';
+        typeWrap.style.display = '';
+        typeInput.value='';
+        typeInput.focus();
+      }
+
+      updateHUD();
+    }
+
+    function renderChoices(correctItem){
+      // pick 3 wrong options
+      const others = shuffle(pool.filter(p=>p!==correctItem)).slice(0,3);
+      const opts = shuffle([correctItem, ...others]);
+      choicesBox.innerHTML = '';
+      opts.forEach(opt=>{
+        const btn = document.createElement('button');
+        btn.type='button';
+        btn.className='choice';
+        btn.textContent = opt.name;
+        btn.addEventListener('click',()=>{
+          if(answered) return;
+          answered = true;
+          if(opt===correctItem){
+            btn.classList.add('correct');
+            correct++; streak++;
+          } else {
+            btn.classList.add('wrong');
+            wrong++; streak=0;
+            mistakes.push({flag: correctItem.flag, answer: correctItem.name, chosen: opt.name});
+            // also mark the right one
+            [...choicesBox.children].forEach(c=>{ if(c.textContent===correctItem.name) c.classList.add('correct'); });
+          }
+          nextBtn.disabled = false;
+          updateHUD();
+        });
+        choicesBox.appendChild(btn);
+      });
+    }
+
+    function checkTyped(){
+      if(answered) return;
+      const item = pool[order[idx]];
+      const guess = normalize(typeInput.value);
+      const answers = item.answers.map(normalize);
+      if(!guess) return;
+      if(answers.includes(guess)){
+        correct++; streak++; nextBtn.disabled=false; answered=true; hint.textContent = `Correct: ${item.name}`;
+      } else {
+        wrong++; streak=0; nextBtn.disabled=false; answered=true; hint.innerHTML = `Wrong — it was <b>${item.name}</b>`;
+        mistakes.push({flag: item.flag, answer: item.name, chosen: typeInput.value});
+      }
+      updateHUD();
+    }
+
+    function giveHint(){
+      const item = pool[order[idx]];
+      hint.textContent = `Region: ${item.region} · First letter: ${item.name[0]}`;
+    }
+
+    function endGame(){
+      game.style.display = 'none';
+      endWrap.classList.add('active');
+      clearInterval(timerInt);
+      const total = correct+wrong;
+      const acc = total? Math.round(100*correct/total):100;
+      summary.innerHTML = `You went through <b>${isFinite(runLength)? runLength : total}</b> flags · Accuracy <b>${acc}%</b> · Time <b>${timeEl.textContent}</b>`;
+      missesWrap.innerHTML = '';
+      if(!mistakes.length){
+        const p = document.createElement('p'); p.textContent = 'Zero misses. Clean run!'; missesWrap.appendChild(p);
+      } else {
+        mistakes.forEach(m=>{
+          const row = document.createElement('div'); row.className='miss';
+          row.innerHTML = `<img src="${m.flag}" alt="flag"><div><div><b>${m.answer}</b></div><div class="subtitle">You guessed: ${m.chosen||'—'}</div></div>`;
+          missesWrap.appendChild(row);
+        });
+      }
+    }
+
+    function downloadCSV(){
+      const rows = [['answer','your_guess','correct']];
+      mistakes.forEach(m=> rows.push([m.answer, (m.chosen||'').replaceAll(',',' '), 'FALSE']) );
+      const acc = (correct+wrong)? Math.round(100*correct/(correct+wrong)) : 100;
+      rows.push([],[`correct:${correct}`],[`wrong:${wrong}`],[`accuracy:${acc}%`]);
+      const csv = rows.map(r=>r.join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'flag-quiz-results.csv'; a.click();
+    }
+
+    function hardReset(){
+      // clear state but keep countries cache
+      correct=0; wrong=0; streak=0; idx=0; answered=false; mistakes.length=0; timeEl.textContent='0s';
+      if(timerInt) clearInterval(timerInt);
+      bar.style.width='0%'; accuracy.textContent='—'; counter.textContent='0/0';
+      endWrap.classList.remove('active');
+      game.style.display='none';
+    }
+
+    startBtn.addEventListener('click', async ()=>{
+      hardReset();
+      $('#start').disabled = true; $('#start').textContent = 'Loading…';
+      const all = await fetchCountries();
+      pool = buildPool(all);
+      order = shuffle([...Array(pool.length).keys()]);
+      runLength = planRun();
+      if(isFinite(runLength)) order = order.slice(0, runLength);
+      $('#start').textContent = 'Start'; $('#start').disabled = false;
+
+      // start game
+      game.style.display = '';
+      startedAt = Date.now();
+      timerInt = setInterval(()=>{
+        const s = Math.floor((Date.now()-startedAt)/1000);
+        timeEl.textContent = s + 's';
+      }, 1000);
+
+      // set UI mode
+      if(modeSel.value==='mc'){ mcWrap.style.display=''; typeWrap.style.display='none'; }
+      else { mcWrap.style.display='none'; typeWrap.style.display=''; }
+
+      nextQuestion();
+    });
+
+    resetBtn.addEventListener('click', hardReset);
+
+    nextBtn.addEventListener('click', ()=>{ if(!answered) return; idx++; nextQuestion(); });
+    skipBtn.addEventListener('click', ()=>{ if(answered) return; wrong++; streak=0; mistakes.push({flag: pool[order[idx]].flag, answer: pool[order[idx]].name, chosen: 'skipped'}); answered=true; nextBtn.disabled=false; updateHUD(); });
+    hintBtn.addEventListener('click', giveHint);
+
+    submitType.addEventListener('click', checkTyped);
+    revealBtn.addEventListener('click', ()=>{ if(answered) return; const item=pool[order[idx]]; answered=true; wrong++; streak=0; nextBtn.disabled=false; hint.innerHTML=`It was <b>${item.name}</b>`; mistakes.push({flag:item.flag, answer:item.name, chosen:'gave up'}); updateHUD(); });
+    typeInput.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); checkTyped(); }});
+
+    // Keyboard shortcuts for MC: 1-4
+    document.addEventListener('keydown', e=>{
+      if(modeSel.value!=='mc' || game.style.display==='none') return;
+      const k = e.key;
+      if(['1','2','3','4'].includes(k)){
+        const i = parseInt(k,10)-1;
+        const btn = choicesBox.children[i];
+        if(btn) btn.click();
+      }
+      if(k==='n' && !nextBtn.disabled) nextBtn.click();
+    });
+
+    againBtn.addEventListener('click', ()=>{ endWrap.classList.remove('active'); $('#start').click(); });
+    downloadBtn.addEventListener('click', downloadCSV);
+  </script>
+</body>
+</html>
